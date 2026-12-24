@@ -41,8 +41,15 @@ if [ "$MODE" = "status" ]; then
     if [ -f "$installed" ]; then
       echo "  [已安装] $label"
       echo "             文件: $installed"
-      # 打印实际生效的路径，确认没有指向旧位置
-      grep -A1 '<key>ProgramArguments</key>' "$installed" | tail -1 | sed 's/^/             入口: /'
+      # 打印实际生效的脚本路径，确认没有指向旧位置
+      entry=$(grep -A3 '<key>ProgramArguments</key>' "$installed" \
+              | grep -oE '[^<>]*\.sh' | tail -1)
+      if [ -n "$entry" ]; then
+        echo "             入口: $entry"
+        if [ ! -f "$entry" ]; then
+          echo "             ⚠ 入口文件不存在——plist 指向的路径已失效，请重装"
+        fi
+      fi
     else
       echo "  [未安装] $label"
     fi

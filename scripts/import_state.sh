@@ -93,7 +93,21 @@ for f in "${CONFIG_FILES[@]}"; do
   src="$TMP_DIR/$f"
   [ -f "$src" ] || continue
   if [ -f "$f" ] && [ "$FORCE" -eq 0 ]; then
-    echo "  ⊘ $f 已存在，保留新机的（--force 可覆盖）"
+    # 例外：如果新机上的这份还是「未经修改的模板」，说明用户没填过，
+    # 那就用备份里的真实版本覆盖——否则模板值会静默顶掉真实配置
+    # （比如 37 个搜索关键词变回模板里的 5 个）。
+    template=""
+    case "$f" in
+      config.yaml)          template="config.yaml.example" ;;
+      .env.local.sh)        template=".env.local.example.sh" ;;
+      .env.local.ps1)       template="env.local.example.ps1" ;;
+    esac
+    if [ -n "$template" ] && [ -f "$template" ] && cmp -s "$f" "$template"; then
+      cp "$src" "$f"
+      echo "  ✓ 已恢复 ${f}（新机上这份还是模板，已用备份里的真实版本覆盖）"
+    else
+      echo "  ⊘ $f 已存在且已被修改，保留新机的（--force 可覆盖）"
+    fi
   else
     mkdir -p "$(dirname "$f")"
     cp "$src" "$f"
