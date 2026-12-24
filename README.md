@@ -134,11 +134,34 @@ cd boss-auto-apply
 ```bash
 ./scripts/install_launchd.sh            # 安装并加载（每天 09:00 / 09:30）
 ./scripts/install_launchd.sh --status   # 只看状态
+./scripts/install_launchd.sh --pause    # 暂停：plist 文件保留，只打 Disabled 标记
+./scripts/install_launchd.sh --resume   # 恢复：去掉 Disabled 标记并重新加载
 ./scripts/install_launchd.sh --uninstall
 ```
 
+`--pause` 与 `--uninstall` 的区别：暂停**保留** `~/Library/LaunchAgents/` 里的
+plist 文件和其中的全部配置，只加一个 `Disabled=true` 标记让 launchd 不加载它
+（重启后也不会自动跑）。适合「本机先停用、功能配置不丢」的场景；
+`--uninstall` 才是真正删文件。
+
 plist 模板在 `scripts/launchd/`，安装时会按当前项目路径自动替换，
 换机器不用手改绝对路径。
+
+### 扫码登录看护（`scripts/boss-login-helper.sh`）
+
+`main.py --login` 用 DrissionPage attach 受控 Chrome，冷启动大 profile 时
+有竞态，容易 `PageDisconnectedError`。这个脚本全程只用 CDP 的 HTTP 接口，
+不 attach 浏览器对象，稳得多：
+
+```bash
+BOSS_ALLOW_LOGIN_HELPER=1 ./scripts/boss-login-helper.sh 6   # 轮询 6 小时
+```
+
+它会保证 Chrome 活着、登录页标签页存在（被关掉就自动重开），
+一旦页面离开登录页就判定登录成功并输出 `LOGIN_OK <url>`。
+
+**默认是拒绝执行的**，必须显式加 `BOSS_ALLOW_LOGIN_HELPER=1` 才跑，
+避免误触发后反复弹出登录页。
 
 ### 常见坑
 
@@ -147,6 +170,9 @@ plist 模板在 `scripts/launchd/`，安装时会按当前项目路径自动替�
 | `pip install` 报语法错误 | Python 太老。代码兼容 3.9+，但建议 3.12 |
 | doctor 报 chrome profile not found | 正常，还没扫码。跑 `main.py --login` |
 | doctor 报 `BOSS login cookie invalid` | 登录态失效，重新扫码 |
+| 登录页 Chrome 反复自己弹出来 | 登录态失效后每次触发都会新开登录页等扫码。用 `--status` 查是谁在触发；自愈看护脚本默认已暂停，需显式放行 |
+| sunny 的流程 attach 到了 fengshen 的浏览器 | 已修：端口按 profile 固定分配（fengshen=9333 / sunny=9334），并校验端口归属 |
+| `PageDisconnectedError` | 受控 Chrome 冷启动慢，attach 抢跑。改用 `scripts/boss-login-helper.sh`（只走 CDP，不 attach） |
 | 飞书收不到通知 | `FEISHU_APP_ID` / `FEISHU_APP_SECRET` 未配（不在 `.env.local.*` 里，需单独设环境变量） |
 | 定时任务装了但没跑 | `launchctl list | grep boss` 看是否 loaded；用 `--status` 检查 |
 | 端口 9333 / 8787 / 8790 被占 | `lsof -ti:9333 \| xargs kill -9` |

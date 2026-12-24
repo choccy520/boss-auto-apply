@@ -25,9 +25,11 @@ MODE="install"
 
 case "${1:-}" in
   --status)    MODE="status" ;;
+  --pause)    MODE="pause" ;;
+  --resume)   MODE="resume" ;;
   --uninstall) MODE="uninstall" ;;
   "")          MODE="install" ;;
-  *) echo "未知参数: $1（可用: --status / --uninstall）"; exit 1 ;;
+  *) echo "未知参数: $1（可用: --status / --pause / --resume / --uninstall）"; exit 1 ;;
 esac
 
 # ---------------------------------------------------------
@@ -58,9 +60,67 @@ if [ "$MODE" = "status" ]; then
     else
       echo "             运行状态: 未加载（装了也不会自动跑）"
     fi
+    # 暂停标记：plist 保留但带 Disabled=true，launchd 不会加载，重启后也不会自动跑
+    if [ -f "$installed" ] && /usr/libexec/PlistBuddy -c "Print :Disabled" "$installed" 2>/dev/null | grep -q true; then
+      echo "             状态: ⏸ 已暂停（Disabled=true，用 --resume 恢复）"
+    fi
   done
   echo ""
   echo "提示: 装了但'未加载'是最常见的问题，用 ./scripts/install_launchd.sh 重新安装即可"
+  exit 0
+fi
+
+# ---------------------------------------------------------
+# pause —— 保留 plist 文件，只打 Disabled 标记
+#
+# 与 uninstall 的区别：plist 仍在 ~/Library/LaunchAgents/，
+# 里面所有配置（路径、日志、环境变量）原样保留，只是不让 launchd 加载。
+# 适合「本机先停用、功能配置不丢」的场景。
+#   ./scripts/install_launchd.sh --pause    暂停
+#   ./scripts/install_launchd.sh --resume   恢复
+# ---------------------------------------------------------
+if [ "$MODE" = "pause" ]; then
+  echo "=== 暂停 launchd 任务（保留 plist 文件）==="
+  for p in "${PLISTS[@]}"; do
+    label="${p%.plist}"
+    installed="$AGENT_DIR/$p"
+    if [ ! -f "$installed" ]; then
+      echo "  [未安装] $label —— 先跑 install 再暂停"
+      continue
+    fi
+    launchctl unload -w "$installed" 2>/dev/null || true
+    if /usr/libexec/PlistBuddy -c "Print :Disabled" "$installed" 2>/dev/null | grep -q true; then
+      echo "  [已暂停] $label"
+    else
+      /usr/libexec/PlistBuddy -c "Add :Disabled bool true" "$installed" 2>/dev/null \
+        && echo "  ✓ $label 已暂停（plist 保留，Disabled=true）"
+    fi
+  done
+  echo ""
+  echo "提示：恢复用 ./scripts/install_launchd.sh --resume"
+  exit 0
+fi
+
+# ---------------------------------------------------------
+# resume —— 去掉 Disabled 标记并重新加载
+# ---------------------------------------------------------
+if [ "$MODE" = "resume" ]; then
+  echo "=== 恢复 launchd 任务 ==="
+  for p in "${PLISTS[@]}"; do
+    label="${p%.plist}"
+    installed="$AGENT_DIR/$p"
+    if [ ! -f "$installed" ]; then
+      echo "  [未安装] $label —— 先跑 install 再 resume"
+      continue
+    fi
+    /usr/libexec/PlistBuddy -c "Delete :Disabled" "$installed" 2>/dev/null || true
+    launchctl unload -w "$installed" 2>/dev/null || true
+    if launchctl load -w "$installed" 2>/dev/null; then
+      echo "  ✓ $label 已恢复并加载"
+    else
+      echo "  ✗ ${label} 加载失败"
+    fi
+  done
   exit 0
 fi
 
