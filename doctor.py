@@ -61,16 +61,22 @@ def run_checks() -> list[dict]:
 
     # === Chrome profile ===
     profile_name = os.environ.get("BOSS_PROFILE_NAME", "chrome_profile_fengshen_managed")
-    profile = DATA / profile_name
-    if profile.exists():
+    # auth.py 实际用的目录是 {profile_name}_managed（BOSS_PROFILE_NAME 只给到裸名时），
+    # 这里按同样顺序去找，否则会误报「profile not found」。
+    candidates = []
+    if not profile_name.endswith("_managed"):
+        candidates.append(DATA / f"{profile_name}_managed")
+    candidates.append(DATA / profile_name)
+    profile = next((c for c in candidates if c.exists()), None)
+    if profile:
         checks.append(_ok("chrome profile", str(profile)))
     else:
         # 尝试 fallback 名称
         fallback = DATA / "chrome_profile_fengshen"
         if fallback.exists():
-            checks.append(_warn("chrome profile", f"using fallback: {fallback} (expected {profile})"))
+            checks.append(_warn("chrome profile", f"using fallback: {fallback} (expected {profile_name})"))
         else:
-            checks.append(_warn("chrome profile", f"not found: {profile}"))
+            checks.append(_warn("chrome profile", f"not found: {profile_name}"))
 
     # === Chrome debug port ===
     port = int(os.environ.get("BOSS_CHROME_PORT", "9333") or "9333")
