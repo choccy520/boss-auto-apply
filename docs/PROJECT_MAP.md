@@ -119,6 +119,7 @@ cp .env.local.example.sh .env.local.sh   # 填入 BOSS_QWEN_API_KEY
 | `BOSS_CANDIDATE_NAME` / `PHONE` / `EMAIL` / `CITY` | 基本信息 |
 | `BOSS_CANDIDATE_EXPERIENCE` / `SKILLS` / `HIGHLIGHTS` / `TARGET_DIRECTION` | 经历与技能 |
 | `BOSS_CANDIDATE_AGE` / `BIRTH_YEAR` / `HOMETOWN` | 年龄硬过滤与 HR 问答（2026-12-24 从代码外置） |
+| `BOSS_CANDIDATE_COMPANIES` | 任职过的公司（个人履历，2026-12-24 从代码外置） |
 | `BOSS_CANDIDATE_CURRENT_COMPANY` / `CURRENT_TITLE` / `EDUCATION` / `SCHOOL` / `MAJOR` / `GRAD_YEAR` | 简历其余字段 |
 | `BOSS_QWEN_API_KEY` / `BASE_URL` / `MODEL` | AI 服务 |
 | `FEISHU_HOME_CHANNEL` / `BOSS_FEISHU_CHAN` | 飞书通知频道（2026-12-24 从代码外置） |

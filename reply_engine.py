@@ -347,8 +347,11 @@ class ReplyGenerator:
 
     @staticmethod
     def _reply_experience(r, msgs, job):
+        # 任职公司属于个人履历，从本地画像读取（BOSS_CANDIDATE_COMPANIES，逗号分隔）
+        companies = str((r or {}).get("companies") or "").strip()
+        company_clause = f"先后在{companies}，" if companies else ""
         return (
-            f"我有{r['experience']}生活用品商贸经验，先后在若干家公司，"
+            f"我有{r['experience']}生活用品商贸经验，{company_clause}"
             f"做销售跟单、仓储出入库和单据台账。\n"
             f"选品验货、库存盘点、账物核对、开票对账各环节都能独立完成，"
             f"做事有条理，交付前习惯自己先复核一遍。"

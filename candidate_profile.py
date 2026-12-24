@@ -55,6 +55,7 @@ def load_resume() -> dict:
         "hometown": _env("BOSS_CANDIDATE_HOMETOWN", ""),
         "current_company": _env("BOSS_CANDIDATE_CURRENT_COMPANY", "待填写"),
         "current_title": _env("BOSS_CANDIDATE_CURRENT_TITLE", "待填写"),
+        "companies": _env("BOSS_CANDIDATE_COMPANIES", ""),
         "skills": _env_list(
             "BOSS_CANDIDATE_SKILLS",
             ["待补充"],
