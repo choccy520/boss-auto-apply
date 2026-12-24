@@ -213,12 +213,16 @@ class BossAuth:
             self.LOGIN_URL,
         ]
         self._chrome_process = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        deadline = time.time() + 8
+        # 2026-12-24：原先只等 8 秒。1.7GB profile 冷启动要 15-20 秒，
+        # 超时后 ChromiumPage 会连上还没启动完的浏览器 → PageDisconnectedError。
+        deadline = time.time() + 30
         while time.time() < deadline:
             if self._is_port_open(port):
+                # 端口已开但浏览器可能还在初始化，稍等一下再 attach，避免半死连接
+                time.sleep(1.0)
                 return
             time.sleep(0.2)
-        raise RuntimeError(f"controlled Chrome did not open debug port {port}")
+        raise RuntimeError(f"controlled Chrome did not open debug port {port} (waited 30s)")
 
     def login(self):
         """打开登录页，等待用户扫码。
