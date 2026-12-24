@@ -1,0 +1,82 @@
+# BOSS直聘自动投递配置 — 示例文件
+# 复制为 config.yaml 后填入你自己的参数：
+#   cp config.yaml.example config.yaml
+#
+# ⚠️ config.yaml 含个人求职画像（目标岗位、期望薪资、黑名单），已被 .gitignore 排除，
+#    只有 .example 版本可以进版本库。
+#
+# 各配置项被谁读取：
+#   search.*        → search.py（关键词/城市/薪资/黑名单/大厂定向）
+#   greetings       → apply.py（首次打招呼话术，原文发送）
+#   followup_greetings → apply.py（BOSS 预设招呼语之后的第二条追发话术）
+#   limits.*        → main.py（每日上限）、apply.py（操作间隔）、search.py（翻页数）
+#   blacklist.*     → apply.py / search.py
+#   profile.*       → main.py / search.py / jd_matcher.py（候选人画像与岗位打分）
+#   match.min_score → apply.py（低于该分数不投）
+
+search:
+  # 搜索关键词（多关键词轮询）
+  keywords:
+    - "测试开发"
+    - "自动化测试"
+    - "测试负责人"
+    - "质量保障"
+    - "接口自动化测试"
+  city: "深圳"              # 目标城市
+  salary_range: "15-25K"    # 期望薪资筛选（留空表示不限）
+  experience: "经验不限"     # 经验要求筛选
+
+  # 期望薪资区间（单位 K，用于打分与筛选；0 表示不启用该维度）
+  salary_target_min_k: 0
+  salary_target_max_k: 0
+  # 低于该月薪上限的岗位直接跳过（0 表示不启用）
+  salary_max_min_k: 0
+  # 大厂/优先公司名单（部分匹配），命中时走定向招呼语
+  priority_companies: []
+
+# 打招呼话术（{company} {job_title} {title} 会自动替换，多条随机选）
+# 强烈建议改成你自己的自我介绍
+greetings:
+  - "您好，看到{job_title}在招。我有相关行业经验，做过{job_title}相关的工作，方便了解下岗位的具体职责吗？"
+
+# 追发话术：BOSS 预设招呼语发出后，在聊天页追发的第二条差异化消息
+# 支持 {company} 与 {title} 占位符，按岗位自动替换
+followup_greetings:
+  - "您好，看到{company}在招{title}，我对这个岗位比较感兴趣，方便的话想跟您了解下具体要求。"
+
+# 投递控制
+limits:
+  daily_max: 60         # 每日投递上限（BOSS 封号阈值约 200-300，保守 60）
+  interval_min: 3       # 操作间隔秒数（最小）
+  interval_max: 8       # 操作间隔秒数（最大）
+  max_pages: 10         # 每个关键词最大翻页数
+
+# 黑名单（跳过这些公司/职位）
+blacklist:
+  companies: []         # 黑名单公司名（部分匹配）
+  title_keywords:       # 职位名包含则跳过
+    - "实习"
+    - "应届"
+    - "初级"
+    - "助理"
+  exclude_hr_title: []  # HR职称包含则跳过（如"猎头"）
+
+# 候选人画像（打分与搜岗都会用；属于个人信息，留在本地 config.yaml）
+profile:
+  # 目标岗位名（命中加分）
+  target_titles:
+    - "填入你的目标岗位"
+  # 技能关键词（命中加分）
+  skills:
+    - "填入你的核心技能"
+  years_experience: 0       # 工作年限（0 表示按默认 10 年算）
+  prefer_company_scale: "" # 偏好公司规模，如"50-200人"
+  prefer_big_tech: false   # 是否优先大厂
+
+# 投递阈值
+match:
+  min_score: 55            # 低于该分数不投（saas_api 与 apply.py 默认也是 55）
+
+# 飞书通知（可选，需单独配 webhook）
+notify:
+  feishu: false

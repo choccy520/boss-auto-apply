@@ -1,0 +1,41 @@
+{
+  "manifest_version": 3,
+  "name": "BOSS Browser Agent",
+  "version": "0.1.0",
+  "description": "Browser-side agent for local profile parsing and BOSS task execution.",
+  "permissions": [
+    "storage",
+    "tabs",
+    "scripting",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "http://localhost/*",
+    "https://www.zhipin.com/*",
+    "https://*.zhipin.com/*",
+    "https://*.trycloudflare.com/*",
+    "https://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://127.0.0.1/*",
+        "http://localhost/*",
+        "https://www.zhipin.com/*",
+        "https://*.zhipin.com/*",
+        "https://*.trycloudflare.com/*",
+        "https://*/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "BOSS Browser Agent"
+  }
+}

@@ -1,0 +1,25 @@
+services:
+  boss-saas:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: boss-auto-apply-saas:local
+    container_name: boss-auto-apply-saas
+    ports:
+      - "8787:8787"
+    environment:
+      BOSS_SAAS_SESSION_TTL_HOURS: "168"
+      BOSS_AI_REPLY: "1"
+    volumes:
+      - boss_saas_data:/app/data
+      - ./.env.local.ps1:/app/.env.local.ps1:ro
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8787/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  boss_saas_data:

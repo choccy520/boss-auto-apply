@@ -1,0 +1,105 @@
+# ============================================================
+# 敏感数据 — 登录态/投递记录/个人隐私，绝对不能进 git
+# ============================================================
+# data/ 整个目录都是运行期产物（Chrome 登录态、cookies、投递流水、
+# 投递记录导出、AI 调用日志、SQLite 库、DOM 快照、扫码截图），
+# 一律不入库。下面的具体条目保留下来，是为了让读这份文件的人
+# 清楚「data/ 里到底有些什么敏感东西」。
+data/
+data/cookies.json
+data/cookies*.json
+data/chrome_profile/
+data/chrome_profile*/
+data/chrome_profile_java_agent/
+data/applied.json
+data/jobs_log.csv
+data/interviews.json
+data/chat_state.json
+data/chat_states.json
+data/auto_loop_state.json
+data/boss_monitor_state.json
+data/explore_buttons.json
+data/ui_explore.json
+data/jd_cache.json
+data/dom_dumps/
+data/backups/          # 记账库备份
+data/uploads/          # 上传的简历原件
+data/login_screenshots/  # 扫码登录截图
+data/local_agent_config.json  # 本机 Agent 的 base_url / api_key
+
+# 投递记录导出（Excel，含公司名与 HR 回复内容）
+Vera 投递公司汇总/
+data/exports/
+
+# 历史备份目录（内含 cookies 登录态）
+vera_backup_*/
+
+# 真实配置（含个人薪资期望/黑名单偏好/画像），只提交 .example
+config.yaml
+config/ledger_budget.yaml
+
+# ============================================================
+# 运行期产物
+# ============================================================
+logs/
+*.log
+screenshot.png
+
+# ============================================================
+# Python
+# ============================================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+.pytest_cache/
+pytest-cache-files-*/
+.codex_build/pytest-tmp*/
+.codex_build/*.tmp
+.codex_build/pt-*/
+.codex_build/storage-test/
+.mypy_cache/
+.ruff_cache/
+
+# ============================================================
+# 调试/探索脚本（本项目用 archive/ 或直接丢弃）
+# ============================================================
+debug_*.py
+explore_*.py
+diagnose_*.py
+test_*.py
+
+# ============================================================
+# IDE / OS
+# ============================================================
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# ============================================================
+# 本地私密环境变量（API Key / 个人手机号 / 姓名）
+# ============================================================
+.env.local.ps1
+.env.local.sh
+/.codex_build/chrome-resume-print/
+
+# ============================================================
+# 二进制、打包产物与本地工具配置
+# ============================================================
+bin/
+*.app/
+.claude/
+archive/
+
+# ============================================================
+# 个人面试资料 — 与本项目代码无关，含个人经历与他人姓名，不公开
+# （文件仍保留在本地 docs/ 目录）
+# ============================================================
+docs/ai-interview-learning-roadmap.md
+docs/java-agent-interview-*.md
