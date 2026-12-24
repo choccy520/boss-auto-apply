@@ -33,6 +33,9 @@ fi
 
 PY="./.venv/bin/python"
 
+# 日志目录（新机 clone 后 logs/ 不存在，重定向会失败）
+mkdir -p logs data
+
 # 清理残留端口
 lsof -ti:9333 2>/dev/null | xargs kill -9 2>/dev/null || true
 sleep 1
