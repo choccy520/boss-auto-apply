@@ -79,7 +79,18 @@ def run_checks() -> list[dict]:
             checks.append(_warn("chrome profile", f"not found: {profile_name}"))
 
     # === Chrome debug port ===
-    port = int(os.environ.get("BOSS_CHROME_PORT", "9333") or "9333")
+    # 与 auth.py 保持一致：不同 profile 用不同端口（fengshen=9333 / sunny=9334），
+    # 这里再写死 9333 会误报「端口未监听」。
+    port = int(os.environ.get("BOSS_CHROME_PORT", "0").strip() or 0)
+    if not port:
+        try:
+            from auth import BossAuth
+            probe = BossAuth.__new__(BossAuth)
+            probe.debug_port = None
+            probe.profile_name = profile_name.replace("_managed", "")
+            port = probe._resolve_debug_port()
+        except Exception:
+            port = 9333
     checks.append(_ok("chrome debug port", f"127.0.0.1:{port} listening") if _port_open("127.0.0.1", port) else _warn("chrome debug port", f"127.0.0.1:{port} not listening"))
 
     # === 登录态有效 ===

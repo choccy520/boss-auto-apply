@@ -54,6 +54,12 @@ class BossAuth:
     BROWSER_PATH_HINT = (
         "请安装 Google Chrome，或设置环境变量 BOSS_CHROME_PATH 指向 chrome.exe/msedge.exe。"
     )
+    # 每个 profile 固定一个调试端口：不同账号的浏览器不能共用同一个端口，
+    # 否则会 attach 到别人的浏览器上（表现为「登录态无效」）。
+    PORT_MAP = {
+        "chrome_profile_fengshen": 9333,
+        "chrome_profile_sunny": 9334,
+    }
 
     def __init__(self, data_dir: Path, *, profile_name: str | None = None, debug_port: int | None = None):
         self.data_dir = data_dir
@@ -132,12 +138,13 @@ class BossAuth:
             profile_path = self.profile_path.with_name(f"{self.profile_path.name}_retry_{port}")
         user_data = str(profile_path)
         co.set_user_data_path(user_data)
-        co.set_local_port(port)
         co.set_argument("--remote-debugging-address=127.0.0.1")
-        co.set_argument(f"--remote-debugging-port={port}")
         print(f" Chrome debug port: {port}")
         print(f" Chrome profile: {user_data}")
-        self._ensure_chrome_process(chrome_path, user_data, port)
+        # 端口可能被别的 profile 占用，实际端口以 _ensure_chrome_process 的返回为准
+        port = self._ensure_chrome_process(chrome_path, user_data, port)
+        co.set_local_port(port)
+        co.set_argument(f"--remote-debugging-port={port}")
         self.page = ChromiumPage(co)
 
     def _resolve_chrome_path(self) -> str:
@@ -187,7 +194,12 @@ class BossAuth:
         if raw:
             return int(raw)
         # Use a dedicated automation port so we don't attach to the user's ordinary Chrome on 9222.
-        preferred = 9333 if self.profile_name != "chrome_profile_java_agent" else 9334
+        # 2026-12-24：不同 profile 必须用不同端口——之前 fengshen 与 sunny 都落在 9333，
+        # 端口开着时 auth.py 会直接复用那个浏览器，于是 sunny 流程连到 fengshen 的账号上，
+        # 看到未登录 → 误报「登录态无效」。
+        preferred = self.PORT_MAP.get(self.profile_name)
+        if preferred is None:
+            preferred = 9334 if self.profile_name == "chrome_profile_java_agent" else 9333
         return preferred
 
     def _is_port_open(self, port: int) -> bool:
@@ -197,10 +209,48 @@ class BossAuth:
         except OSError:
             return False
 
-    def _ensure_chrome_process(self, chrome_path: str, user_data: str, port: int) -> None:
-        """Start the controlled Chrome explicitly before DrissionPage attaches."""
+    def _port_owned_by_profile(self, port: int, user_data: str) -> bool:
+        """确认该调试端口上的 Chrome 用的就是我们的 user-data-dir。
+
+        端口开着只说明「有 Chrome」，不代表「是我们的那个 Chrome」。
+        查不到持有端口的进程时按放行处理（与原行为一致）。
+        """
+        try:
+            import subprocess
+            # 注意：lsof 的端口过滤必须写成 -i:PORT 或 -iTCP:PORT，
+            # 写成 -i PORT 会匹配不到任何进程（2026-12-24 实测踩过）。
+            out = subprocess.run(["lsof", "-t", f"-iTCP:{int(port)}"], capture_output=True,
+                                 text=True, timeout=5).stdout
+            pids = [p.strip() for p in out.split() if p.strip()]
+            if not pids:
+                return True
+            for pid in pids:
+                cmd = subprocess.run(["ps", "-p", pid, "-o", "command="], capture_output=True,
+                                     text=True, timeout=5).stdout
+                if user_data in cmd:
+                    return True
+            return False
+        except Exception:
+            return True
+
+    def _ensure_chrome_process(self, chrome_path: str, user_data: str, port: int) -> int:
+        """Start the controlled Chrome explicitly before DrissionPage attaches.
+
+        返回实际使用的调试端口：若该端口被**其他 profile** 的 Chrome 占用，
+        顺延到下一个空闲端口（沿用同一个 user-data-dir，不新建 profile）。
+        """
         if self._is_port_open(port):
-            return
+            if self._port_owned_by_profile(port, user_data):
+                return port
+            for cand in range(port + 1, port + 6):
+                if not self._is_port_open(cand):
+                    port = cand
+                    break
+            else:
+                raise RuntimeError(
+                    f"调试端口 {port}~{port+4} 都被其他 Chrome 占用，无法启动受控实例")
+            if self._is_port_open(port):
+                return port
         Path(user_data).mkdir(parents=True, exist_ok=True)
         args = [
             chrome_path,
@@ -220,7 +270,7 @@ class BossAuth:
             if self._is_port_open(port):
                 # 端口已开但浏览器可能还在初始化，稍等一下再 attach，避免半死连接
                 time.sleep(1.0)
-                return
+                return port
             time.sleep(0.2)
         raise RuntimeError(f"controlled Chrome did not open debug port {port} (waited 30s)")
 
