@@ -272,8 +272,8 @@ def ai_profile_from_resume(raw_text: str) -> dict:
         raise ProfileGenerationError(f"AI 画像生成调用异常：{exc}") from exc
     if not output:
         raise ProfileGenerationError(
-            "AI 画像生成失败：模型未返回可用内容。请检查 BOSS_AI_PROVIDER、BOSS_QWEN_BASE_URL、"
-            "BOSS_QWEN_API_KEY、BOSS_QWEN_MODEL 配置，或查看 data/ai_calls.jsonl。"
+            "AI 画像生成失败：模型未返回可用内容。请检查 BOSS_AI_PROVIDER、BOSS_AI_BASE_URL、"
+            "BOSS_AI_API_KEY、BOSS_AI_MODEL 配置，或查看 data/ai_calls.jsonl。"
         )
     try:
         import re

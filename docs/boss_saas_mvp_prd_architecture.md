@@ -508,7 +508,7 @@ Observability: structured logs + screenshots + task event timeline
 
 ## 12. 现有本地代码映射
 
-当前本地项目路径：`<项目目录>/boss-auto-apply`。
+当前本地项目路径：`<你的项目目录>/boss-auto-apply`。
 
 | 本地文件 | 当前职责 | SaaS 化目标 |
 | --- | --- | --- |

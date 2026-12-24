@@ -85,7 +85,7 @@
 ## 6. 执行命令
 
 ```bash
-cd <项目目录>/boss-auto-apply
+cd <你的项目目录>/boss-auto-apply
 python3 -m py_compile storage.py saas_api.py _smoke_saas_api.py _test_saas_mvp_cases.py
 python3 _smoke_saas_api.py
 python3 _test_saas_mvp_cases.py

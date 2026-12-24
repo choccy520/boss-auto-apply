@@ -2,7 +2,8 @@
 # 每日自动投递脚本 — 由 launchd 在早 9:00 触发
 # 目标：每天投满 60 份，不足自动补投
 
-DIR="<项目目录>/boss-auto-apply"
+# 项目根目录由脚本自身位置推导，换机器/换路径都不用改这里
+DIR="$(cd "$(dirname "$0")/.." && pwd)"
 LOG_DIR="$DIR/data/scheduler_logs"
 mkdir -p "$LOG_DIR"
 
@@ -28,8 +29,9 @@ if [ -f "$DIR/.env.local.sh" ]; then
 fi
 
 # 统计今日成功投递数
+# 用项目 venv 的 python，并让异常显式失败——否则统计恒为 0 会触发无限补投循环
 count_today() {
-    python3 - <<'EOF'
+    "$DIR/.venv/bin/python" - <<'EOF'
 import csv, datetime
 today = datetime.date.today().strftime("%Y-%m-%d")
 count = 0
@@ -38,8 +40,9 @@ try:
         for row in csv.reader(f):
             if len(row) > 5 and row[0].startswith(today) and row[5] == "success":
                 count += 1
-except:
-    pass
+except FileNotFoundError:
+    # 还没有投递记录，当作 0 份，正常
+    count = 0
 print(count)
 EOF
 }

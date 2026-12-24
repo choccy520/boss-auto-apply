@@ -203,11 +203,12 @@ def list_txn(*, day: str | None = None, month: str | None = None,
 
 # ---------- 预算 ----------
 
-# 预算兜底：DB budgets 表读不到时使用（与 default 档保持一致）
+# 预算兜底：DB budgets 表读不到时使用。
+# 这里只放占位值——真实预算属于个人财务信息，不进版本库；
+# 实际预算用 `ledger.py budget set --total X --cat 分类=金额` 写进 DB。
 DEFAULT_BUDGET = {
     "monthly_total": 0.0,
     "categories": {},
-
 }
 
 
@@ -361,10 +362,14 @@ def report(kind: str, month: str | None = None) -> str:
 
     if kind == "month":
         m_total = bud["_total"]
-        lines = [f"📒 记账月报 | {month}",
-                 f"总支出 ¥{_fmt(st['expense'])} / 预算 ¥{_fmt(m_total)}"
-                 + (f" ✅ 结余 ¥{_fmt(m_total - st['expense'])}"
-                    if st["expense"] <= m_total else f" 🔴 超支 ¥{_fmt(st['expense'] - m_total)}")]
+        if m_total > 0:
+            budget_line = (f"总支出 ¥{_fmt(st['expense'])} / 预算 ¥{_fmt(m_total)}"
+                            + (f" ✅ 结余 ¥{_fmt(m_total - st['expense'])}"
+                               if st["expense"] <= m_total else f" 🔴 超支 ¥{_fmt(st['expense'] - m_total)}"))
+        else:
+            # 没设预算时只报支出，不编造预算数字
+            budget_line = f"总支出 ¥{_fmt(st['expense'])} / 未设置预算"
+        lines = [f"📒 记账月报 | {month}", budget_line]
         if st["refund"]:
             lines.append(f"本月退款冲抵：¥{_fmt(st['refund'])}")
         if st["income"]:

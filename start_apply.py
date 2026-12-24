@@ -38,13 +38,22 @@ def _load_local_env():
 _load_local_env()
 
 # 设置 AI 环境变量（与 .env.local.sh 保持一致）
+# 默认走智谱 GLM（open.bigmodel.cn，OpenAI 兼容协议）。
+# 旧变量名 BOSS_QWEN_* 仍兼容：若 .env.local.* 里配的是旧名，
+# 这里必须同步到新名，否则新名会盖掉旧名里配的值。
+for _new, _legacy, _default in (
+    ("BOSS_AI_BASE_URL", "BOSS_QWEN_BASE_URL", "https://open.bigmodel.cn/api/paas/v4"),
+    ("BOSS_AI_MODEL", "BOSS_QWEN_MODEL", "glm-4-flash"),
+):
+    if not os.environ.get(_new) and os.environ.get(_legacy):
+        os.environ[_new] = os.environ[_legacy]
+    os.environ.setdefault(_new, _default)
+
 os.environ.setdefault("BOSS_AI_PROVIDER", "openai_compatible")
-os.environ.setdefault("BOSS_QWEN_BASE_URL", "https://open.bigmodel.cn/api/paas/v4")
-os.environ.setdefault("BOSS_QWEN_MODEL", "glm-4-flash")
 os.environ.setdefault("BOSS_AI_REPLY", "1")
 
-if not os.environ.get("BOSS_QWEN_API_KEY"):
-    print("❌ 未配置 BOSS_QWEN_API_KEY")
+if not (os.environ.get("BOSS_AI_API_KEY") or os.environ.get("BOSS_QWEN_API_KEY")):
+    print("❌ 未配置 BOSS_AI_API_KEY")
     print("   请执行: cp .env.local.example.sh .env.local.sh 并填入 API Key")
     sys.exit(1)
 

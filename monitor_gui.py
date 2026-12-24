@@ -167,12 +167,19 @@ def start_runner() -> tuple[bool, str]:
             "BOSS_COOKIE_FALLBACK": env.get("BOSS_COOKIE_FALLBACK", "0"),
             "BOSS_AI_REPLY": env.get("BOSS_AI_REPLY", "1"),
             "BOSS_RAG_ENABLE": env.get("BOSS_RAG_ENABLE", "1"),
-            "BOSS_AI_PROVIDER": env.get("BOSS_AI_PROVIDER", "qwen"),
-            "BOSS_QWEN_BASE_URL": env.get(
-                "BOSS_QWEN_BASE_URL",
-                "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+            "BOSS_AI_PROVIDER": env.get("BOSS_AI_PROVIDER", "openai_compatible"),
+            # 默认走智谱 GLM（open.bigmodel.cn）。旧变量名 BOSS_QWEN_* 仍兼容。
+            "BOSS_AI_BASE_URL": env.get(
+                "BOSS_AI_BASE_URL",
+                env.get(
+                    "BOSS_QWEN_BASE_URL",
+                    "https://open.bigmodel.cn/api/paas/v4",
+                ),
             ),
-            "BOSS_QWEN_MODEL": env.get("BOSS_QWEN_MODEL", "qwen3.6-plus"),
+            "BOSS_AI_MODEL": env.get(
+                "BOSS_AI_MODEL",
+                env.get("BOSS_QWEN_MODEL", "glm-4-flash"),
+            ),
         })
         subprocess.Popen(
             [str(PYTHON), *START_ARGS],

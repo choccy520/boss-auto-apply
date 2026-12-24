@@ -13,7 +13,15 @@ boss-auto-apply/
 ├── *.sh / *.bat / *.command   各平台启动脚本
 ├── tests/               测试与冒烟脚本（7 个）
 ├── archive/legacy/      已失效或重复的脚本（不再维护，可删）
-├── scripts/             launchd 定时任务入口（4 个 .sh）
+├── scripts/             运维与定时任务脚本
+│   ├── run_daily.sh         launchd 09:30 入口
+│   ├── daily_apply.sh       launchd 09:00 入口（补投到目标份数）
+│   ├── setup_after_move.sh  目录搬迁后修复 launchd
+│   ├── setup_new_machine.sh 新机一键初始化
+│   ├── install_launchd.sh   安装/卸载定时任务（plist 模板化，路径自适应）
+│   ├── export_state.sh      导出不可再生状态（加密归档）
+│   ├── import_state.sh      恢复不可再生状态
+│   └── launchd/             plist 模板（__PROJECT_DIR__ 占位符）
 ├── docs/                设计文档、测试用例、面试资料
 ├── saas_web/            SaaS 工作台前端（纯静态，无构建）
 ├── browser_agent/       Chrome 扩展（备用执行器）
@@ -24,10 +32,15 @@ boss-auto-apply/
 ├── config.yaml.example  配置模板，可提交
 ├── .env.local.sh        ⚠️ macOS 本地私密环境变量（API Key 等），已被 .gitignore 排除
 ├── .env.local.ps1       ⚠️ Windows 本地私密环境变量（同时含个人画像），已被 .gitignore 排除
-└── .env.local.example.sh 模板，可提交
+├── .env.local.example.sh 模板，可提交
+└── env.local.example.ps1 模板，可提交（注意没有开头的点）
 ```
 
 **一句话规则：`data/` `logs/` `config.yaml` `.env.local.*` 里的东西永远不要提交。**
+
+> ⚠️ 模板文件名不对称：`.env.local.example.sh`（**有**点）与
+> `env.local.example.ps1`（**没有**点）。复制时别写成 `cp .env.local.example.ps1 …`，
+> 那会报文件不存在。
 
 ---
 
@@ -109,7 +122,7 @@ docker compose up -d
 新机器初始化：
 
 ```bash
-cp .env.local.example.sh .env.local.sh   # 填入 BOSS_QWEN_API_KEY
+cp .env.local.example.sh .env.local.sh   # 填入 BOSS_AI_API_KEY
 ```
 
 `.env.local.ps1` 里的画像变量（`BOSS_CANDIDATE_*`）会被 `candidate_profile` 读取：
@@ -121,7 +134,7 @@ cp .env.local.example.sh .env.local.sh   # 填入 BOSS_QWEN_API_KEY
 | `BOSS_CANDIDATE_AGE` / `BIRTH_YEAR` / `HOMETOWN` | 年龄硬过滤与 HR 问答（2026-12-24 从代码外置） |
 | `BOSS_CANDIDATE_COMPANIES` | 任职过的公司（个人履历，2026-12-24 从代码外置） |
 | `BOSS_CANDIDATE_CURRENT_COMPANY` / `CURRENT_TITLE` / `EDUCATION` / `SCHOOL` / `MAJOR` / `GRAD_YEAR` | 简历其余字段 |
-| `BOSS_QWEN_API_KEY` / `BASE_URL` / `MODEL` | AI 服务 |
+| `BOSS_AI_API_KEY` / `BASE_URL` / `MODEL` | AI 服务 |
 | `FEISHU_HOME_CHANNEL` / `BOSS_FEISHU_CHAN` | 飞书通知频道（2026-12-24 从代码外置） |
 
 **个人信息（姓名/年龄/出生年/籍贯）已全部从代码里外置到上面这些变量**，代码里不再有硬编码。
@@ -153,8 +166,12 @@ cp .env.local.example.sh .env.local.sh   # 填入 BOSS_QWEN_API_KEY
 | `openpyxl` | `export_excel.py` | 导入即崩 |
 | `psutil` | `dashboard.py`、`monitor_gui.py` | 进程列表功能失效 |
 
-**已知漂移**：本机 `.venv` 是 **Python 3.9**，Dockerfile 用 **3.12**；
-`.venv` 里还装着 requirements 没声明的 `requests`/`lxml`/`xlsxwriter`/`pillow` 等。
+**Python 版本**：代码在 **3.9 上可跑**——25 个文件用 `from __future__ import annotations`
+兜住 `X | None` 标注，其余 11 个文件不使用该语法。Dockerfile 用 **3.12**，
+新机建议装 3.12；3.9 也能用，只是 `doctor` 会给一条 warn。
+
+**依赖是完整的**：`.venv` 里曾多装 `requests`/`lxml`/`xlsxwriter`/`pillow`，
+但全仓库 grep 确认这些包**没有任何 import**，属于历史残留，不影响新机安装。
 `pypdf` 在代码里没有直接 import（`pdfplumber` 走 `pdfminer`），保留是为了不破坏解析链路。
 
 ```bash

@@ -90,14 +90,15 @@ def run_checks() -> list[dict]:
     provider = os.environ.get("BOSS_AI_PROVIDER", "qwen")
     checks.append(_ok("AI reply", f"enabled provider={provider}") if ai_enabled else _warn("AI reply", "disabled; set BOSS_AI_REPLY=1"))
 
-    if provider.lower() == "qwen":
-        model = os.environ.get("BOSS_QWEN_MODEL", "qwen3.6-plus")
-        base_url = os.environ.get("BOSS_QWEN_BASE_URL", "")
-        api_key = os.environ.get("BOSS_QWEN_API_KEY", "")
+    if provider.lower() in {"qwen", "openai", "openai_compatible"}:
+        # 新变量名 BOSS_AI_*，旧名 BOSS_QWEN_* 仍兼容
+        model = (os.environ.get("BOSS_AI_MODEL") or os.environ.get("BOSS_QWEN_MODEL") or "glm-4-flash").strip()
+        base_url = (os.environ.get("BOSS_AI_BASE_URL") or os.environ.get("BOSS_QWEN_BASE_URL") or "").strip()
+        api_key = (os.environ.get("BOSS_AI_API_KEY") or os.environ.get("BOSS_QWEN_API_KEY") or "").strip()
         if base_url and api_key and model:
-            checks.append(_ok("Qwen config", f"model={model} base_url_set=True api_key_set=True"))
+            checks.append(_ok("AI config", f"model={model} base_url_set=True api_key_set=True"))
         else:
-            checks.append(_warn("Qwen config", f"model={model} base_url_set={bool(base_url)} api_key_set={bool(api_key)}"))
+            checks.append(_warn("AI config", f"model={model} base_url_set={bool(base_url)} api_key_set={bool(api_key)}"))
 
     # === 数据文件 ===
     for name in ("apply_status.json", "chat_state.json", "chat_states.json", "ai_calls.jsonl"):

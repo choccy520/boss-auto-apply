@@ -1,6 +1,8 @@
 #!/bin/bash
 set -e
-cd <项目目录>/boss-auto-apply
+# 项目根目录由脚本自身位置推导，换机器/换路径都不用改这里
+PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$PROJECT_DIR"
 
 echo "=== [1/4] plist 语法 ==="
 plutil -lint ~/Library/LaunchAgents/com.vera.boss-auto-apply.plist && echo "OK"

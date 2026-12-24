@@ -7,8 +7,16 @@ cd "$(dirname "$0")"
 export BOSS_PROFILE_NAME=chrome_profile_sunny
 export BOSS_COOKIE_FALLBACK=1
 export BOSS_AI_PROVIDER=openai_compatible
-export BOSS_QWEN_BASE_URL=https://open.bigmodel.cn/api/paas/v4
-export BOSS_QWEN_MODEL=glm-4-flash
+# AI 服务默认走智谱 GLM（open.bigmodel.cn，OpenAI 兼容协议）。
+# 若 .env.local.sh 里配的是旧变量名 BOSS_QWEN_*，这里同步到新名，旧配置不失效。
+if [ -n "${BOSS_QWEN_BASE_URL:-}" ] && [ -z "${BOSS_AI_BASE_URL:-}" ]; then
+  export BOSS_AI_BASE_URL="$BOSS_QWEN_BASE_URL"
+fi
+if [ -n "${BOSS_QWEN_MODEL:-}" ] && [ -z "${BOSS_AI_MODEL:-}" ]; then
+  export BOSS_AI_MODEL="$BOSS_QWEN_MODEL"
+fi
+export BOSS_AI_BASE_URL="${BOSS_AI_BASE_URL:-https://open.bigmodel.cn/api/paas/v4}"
+export BOSS_AI_MODEL="${BOSS_AI_MODEL:-glm-4-flash}"
 export BOSS_AI_REPLY=1
 # 每日总量上限：绝不超 60，远离 BOSS 沟通限流线（约150）
 export BOSS_DAILY_TOTAL_MAX=60
@@ -17,8 +25,8 @@ export BOSS_DAILY_TOTAL_MAX=60
 if [ -f .env.local.sh ]; then
   source .env.local.sh
 fi
-if [ -z "${BOSS_QWEN_API_KEY:-}" ]; then
-  echo "❌ 未配置 BOSS_QWEN_API_KEY" >&2
+if [ -z "${BOSS_AI_API_KEY:-}" ] && [ -z "${BOSS_QWEN_API_KEY:-}" ]; then
+  echo "❌ 未配置 BOSS_AI_API_KEY" >&2
   echo "   请执行: cp .env.local.example.sh .env.local.sh 并填入 API Key" >&2
   exit 1
 fi

@@ -181,14 +181,17 @@ else:
     failed += 1
 
 print("\nLOCAL_RAG:")
+# 召回内容来自 candidate_profile 的画像（profile:positioning / project:highlights）。
+# 断言只验证「确实召回了画像片段」，不绑定具体岗位方向——
+# 画像内容随 config.yaml / .env.local.ps1 变化，岗位方向会变。
 rag_text = retrieve_context(
     "greeting",
     [],
-    {"title": "测试开发工程师", "jd": "需要Python、Selenium、Requests、MySQL、自动化回归经验", "tags": ["Python", "Selenium"]},
+    {"title": "质检员", "jd": "负责来料检验、品质把控", "tags": ["质检"]},
     limit=3,
 )
-ok = "测试" in rag_text or "自动化" in rag_text or "Python" in rag_text
-print("  [{}] RAG上下文可召回测试/自动化资料".format("OK  " if ok else "FAIL"))
+ok = "来源 profile:positioning" in rag_text or "来源 project:highlights" in rag_text
+print("  [{}] RAG上下文可召回候选人画像片段".format("OK  " if ok else "FAIL"))
 if ok:
     passed += 1
 else:

@@ -52,13 +52,25 @@ CODEX_EXTRA_ARGS = os.environ.get("BOSS_CODEX_EXTRA_ARGS", "").strip()
 # === 开关：环境变量 BOSS_AI_REPLY=1 启用，默认关闭保守 ===
 AI_ENABLED = os.environ.get("BOSS_AI_REPLY", "0") == "1"
 AI_PROVIDER = os.environ.get("BOSS_AI_PROVIDER", "codex").strip().lower()
-QWEN_BASE_URL = os.environ.get("BOSS_QWEN_BASE_URL", "").strip().rstrip("/")
-QWEN_API_KEY = os.environ.get("BOSS_QWEN_API_KEY", "").strip()
-QWEN_MODEL = os.environ.get("BOSS_QWEN_MODEL", "qwen3.6-plus").strip()
+
+
+def _ai_env(new_name: str, legacy_name: str, default: str = "") -> str:
+    """读新变量名 BOSS_AI_*，旧名 BOSS_QWEN_* 仍兼容。
+
+    历史原因：这套 AI 服务一直用 "Qwen" 命名，但实际接的是智谱 GLM
+    （open.bigmodel.cn，OpenAI 兼容协议）。变量名与实际平台对不上，
+    排查时容易被带偏去阿里云百炼找 key。新旧名都读，老配置不会失效。
+    """
+    return (os.environ.get(new_name) or os.environ.get(legacy_name) or default).strip()
+
+
+AI_BASE_URL = _ai_env("BOSS_AI_BASE_URL", "BOSS_QWEN_BASE_URL").rstrip("/")
+AI_API_KEY = _ai_env("BOSS_AI_API_KEY", "BOSS_QWEN_API_KEY")
+AI_MODEL = _ai_env("BOSS_AI_MODEL", "BOSS_QWEN_MODEL", "glm-4-flash")
 AI_LOG_FILE = os.path.join(os.path.dirname(__file__), "data", "ai_calls.jsonl")
-QWEN_MAX_RETRIES = int(os.environ.get("BOSS_QWEN_MAX_RETRIES", "2") or "2")
-QWEN_RETRY_BASE_DELAY = float(os.environ.get("BOSS_QWEN_RETRY_BASE_DELAY", "1") or "1")
-QWEN_RETRY_MAX_DELAY = float(os.environ.get("BOSS_QWEN_RETRY_MAX_DELAY", "12") or "12")
+AI_MAX_RETRIES = int(_ai_env("BOSS_AI_MAX_RETRIES", "BOSS_QWEN_MAX_RETRIES", "2") or "2")
+AI_RETRY_BASE_DELAY = float(_ai_env("BOSS_AI_RETRY_BASE_DELAY", "BOSS_QWEN_RETRY_BASE_DELAY", "1") or "1")
+AI_RETRY_MAX_DELAY = float(_ai_env("BOSS_AI_RETRY_MAX_DELAY", "BOSS_QWEN_RETRY_MAX_DELAY", "12") or "12")
 CODEX_MAX_RETRIES = int(os.environ.get("BOSS_CODEX_MAX_RETRIES", "1") or "1")
 CODEX_RETRY_BASE_DELAY = float(os.environ.get("BOSS_CODEX_RETRY_BASE_DELAY", "1") or "1")
 CODEX_RETRY_MAX_DELAY = float(os.environ.get("BOSS_CODEX_RETRY_MAX_DELAY", "8") or "8")
@@ -371,21 +383,21 @@ def call_hermes(prompt: str, timeout: int = 60, purpose: str = "reply") -> Optio
 
 def call_openai_compatible(prompt: str, timeout: int = 60, purpose: str = "reply") -> Optional[str]:
     """调用 OpenAI-compatible chat/completions 后端，如阿里云百炼/Qwen。"""
-    if not QWEN_BASE_URL or not QWEN_API_KEY or not QWEN_MODEL:
+    if not AI_BASE_URL or not AI_API_KEY or not AI_MODEL:
         print(f"  AI跳过 provider=qwen purpose={purpose} reason=missing_config", flush=True)
         _log_ai_event({
             "provider": "qwen",
-            "model": QWEN_MODEL,
+            "model": AI_MODEL,
             "purpose": purpose,
             "status": "missing_config",
-            "base_url_set": bool(QWEN_BASE_URL),
-            "api_key_set": bool(QWEN_API_KEY),
+            "base_url_set": bool(AI_BASE_URL),
+            "api_key_set": bool(AI_API_KEY),
             "prompt_chars": len(prompt),
         })
         return None
-    url = f"{QWEN_BASE_URL}/chat/completions"
+    url = f"{AI_BASE_URL}/chat/completions"
     payload = {
-        "model": QWEN_MODEL,
+        "model": AI_MODEL,
         "messages": [
             {
                 "role": "system",
@@ -401,30 +413,30 @@ def call_openai_compatible(prompt: str, timeout: int = 60, purpose: str = "reply
         url,
         data=data,
         headers={
-            "Authorization": f"Bearer {QWEN_API_KEY}",
+            "Authorization": f"Bearer {AI_API_KEY}",
             "Content-Type": "application/json",
         },
         method="POST",
     )
     start = time.time()
-    print(f"  AI调用开始 provider=qwen model={QWEN_MODEL} purpose={purpose} prompt_chars={len(prompt)}", flush=True)
-    for attempt in range(QWEN_MAX_RETRIES + 1):
+    print(f"  AI调用开始 provider=qwen model={AI_MODEL} purpose={purpose} prompt_chars={len(prompt)}", flush=True)
+    for attempt in range(AI_MAX_RETRIES + 1):
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 body = resp.read().decode("utf-8", errors="ignore")
             break
         except urllib.error.HTTPError as e:
             detail = e.read().decode("utf-8", errors="ignore")[:200]
-            if e.code == 429 and attempt < QWEN_MAX_RETRIES:
-                delay = _retry_after_seconds(e.headers, QWEN_RETRY_BASE_DELAY * (2 ** attempt), QWEN_RETRY_MAX_DELAY)
-                print(f"  Qwen 触发限流，{delay:.1f}s 后重试 ({attempt + 1}/{QWEN_MAX_RETRIES})", flush=True)
+            if e.code == 429 and attempt < AI_MAX_RETRIES:
+                delay = _retry_after_seconds(e.headers, AI_RETRY_BASE_DELAY * (2 ** attempt), AI_RETRY_MAX_DELAY)
+                print(f"  AI 触发限流，{delay:.1f}s 后重试 ({attempt + 1}/{AI_MAX_RETRIES})", flush=True)
                 time.sleep(delay)
                 continue
             elapsed = int((time.time() - start) * 1000)
-            print(f"  Qwen HTTP异常 model={QWEN_MODEL} purpose={purpose} code={e.code} elapsed_ms={elapsed}: {detail}，fallback 规则引擎", flush=True)
+            print(f"  AI HTTP异常 model={AI_MODEL} purpose={purpose} code={e.code} elapsed_ms={elapsed}: {detail}，fallback 规则引擎", flush=True)
             _log_ai_event({
                 "provider": "qwen",
-                "model": QWEN_MODEL,
+                "model": AI_MODEL,
                 "purpose": purpose,
                 "status": "http_error",
                 "http_code": e.code,
@@ -435,10 +447,10 @@ def call_openai_compatible(prompt: str, timeout: int = 60, purpose: str = "reply
             return None
         except Exception as e:
             elapsed = int((time.time() - start) * 1000)
-            print(f"  Qwen 调用异常 model={QWEN_MODEL} purpose={purpose} elapsed_ms={elapsed}: {e}，fallback 规则引擎", flush=True)
+            print(f"  AI 调用异常 model={AI_MODEL} purpose={purpose} elapsed_ms={elapsed}: {e}，fallback 规则引擎", flush=True)
             _log_ai_event({
                 "provider": "qwen",
-                "model": QWEN_MODEL,
+                "model": AI_MODEL,
                 "purpose": purpose,
                 "status": "exception",
                 "elapsed_ms": elapsed,
@@ -451,10 +463,10 @@ def call_openai_compatible(prompt: str, timeout: int = 60, purpose: str = "reply
         choices = result.get("choices") or []
         if not choices:
             elapsed = int((time.time() - start) * 1000)
-            print(f"  AI调用无结果 provider=qwen model={QWEN_MODEL} purpose={purpose} elapsed_ms={elapsed}", flush=True)
+            print(f"  AI调用无结果 provider=qwen model={AI_MODEL} purpose={purpose} elapsed_ms={elapsed}", flush=True)
             _log_ai_event({
                 "provider": "qwen",
-                "model": QWEN_MODEL,
+                "model": AI_MODEL,
                 "purpose": purpose,
                 "status": "empty_choices",
                 "elapsed_ms": elapsed,
@@ -468,10 +480,10 @@ def call_openai_compatible(prompt: str, timeout: int = 60, purpose: str = "reply
             out = out.strip()
         if not out or len(out) < 2 or len(out) > 400:
             elapsed = int((time.time() - start) * 1000)
-            print(f"  AI调用无效 provider=qwen model={QWEN_MODEL} purpose={purpose} elapsed_ms={elapsed} output_chars={len(out)}", flush=True)
+            print(f"  AI调用无效 provider=qwen model={AI_MODEL} purpose={purpose} elapsed_ms={elapsed} output_chars={len(out)}", flush=True)
             _log_ai_event({
                 "provider": "qwen",
-                "model": QWEN_MODEL,
+                "model": AI_MODEL,
                 "purpose": purpose,
                 "status": "invalid_output",
                 "elapsed_ms": elapsed,
@@ -480,10 +492,10 @@ def call_openai_compatible(prompt: str, timeout: int = 60, purpose: str = "reply
             })
             return None
         elapsed = int((time.time() - start) * 1000)
-        print(f"  AI调用成功 provider=qwen model={QWEN_MODEL} purpose={purpose} elapsed_ms={elapsed} output_chars={len(out)}", flush=True)
+        print(f"  AI调用成功 provider=qwen model={AI_MODEL} purpose={purpose} elapsed_ms={elapsed} output_chars={len(out)}", flush=True)
         _log_ai_event({
             "provider": "qwen",
-            "model": QWEN_MODEL,
+            "model": AI_MODEL,
             "purpose": purpose,
             "status": "ok",
             "elapsed_ms": elapsed,
@@ -495,10 +507,10 @@ def call_openai_compatible(prompt: str, timeout: int = 60, purpose: str = "reply
         return out
     except Exception as e:
         elapsed = int((time.time() - start) * 1000)
-        print(f"  Qwen 调用异常 model={QWEN_MODEL} purpose={purpose} elapsed_ms={elapsed}: {e}，fallback 规则引擎", flush=True)
+        print(f"  AI 调用异常 model={AI_MODEL} purpose={purpose} elapsed_ms={elapsed}: {e}，fallback 规则引擎", flush=True)
         _log_ai_event({
             "provider": "qwen",
-            "model": QWEN_MODEL,
+            "model": AI_MODEL,
             "purpose": purpose,
             "status": "exception",
             "elapsed_ms": elapsed,
@@ -543,24 +555,24 @@ def call_openai_compatible_chat(
         if purpose == "profile_parse":
             raise RuntimeError(message)
 
-    if not QWEN_BASE_URL or not QWEN_API_KEY or not QWEN_MODEL:
+    if not AI_BASE_URL or not AI_API_KEY or not AI_MODEL:
         print(f"  AI跳过 provider=qwen purpose={purpose} reason=missing_config", flush=True)
         _log_ai_event({
             "provider": "qwen",
-            "model": QWEN_MODEL,
+            "model": AI_MODEL,
             "purpose": purpose,
             "status": "missing_config",
-            "base_url_set": bool(QWEN_BASE_URL),
-            "api_key_set": bool(QWEN_API_KEY),
+            "base_url_set": bool(AI_BASE_URL),
+            "api_key_set": bool(AI_API_KEY),
             "prompt_chars": len(prompt),
         })
         fail(
-            "Qwen 配置缺失：请检查 BOSS_QWEN_BASE_URL、BOSS_QWEN_API_KEY、BOSS_QWEN_MODEL。"
+            "Qwen 配置缺失：请检查 BOSS_AI_BASE_URL、BOSS_AI_API_KEY、BOSS_AI_MODEL。"
         )
         return None
-    url = f"{QWEN_BASE_URL}/chat/completions"
+    url = f"{AI_BASE_URL}/chat/completions"
     payload = {
-        "model": QWEN_MODEL,
+        "model": AI_MODEL,
         "messages": [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": prompt},
@@ -575,30 +587,30 @@ def call_openai_compatible_chat(
         url,
         data=data,
         headers={
-            "Authorization": f"Bearer {QWEN_API_KEY}",
+            "Authorization": f"Bearer {AI_API_KEY}",
             "Content-Type": "application/json",
         },
         method="POST",
     )
     start = time.time()
-    print(f"  AI调用开始 provider=qwen model={QWEN_MODEL} purpose={purpose} prompt_chars={len(prompt)}", flush=True)
-    for attempt in range(QWEN_MAX_RETRIES + 1):
+    print(f"  AI调用开始 provider=qwen model={AI_MODEL} purpose={purpose} prompt_chars={len(prompt)}", flush=True)
+    for attempt in range(AI_MAX_RETRIES + 1):
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 body = resp.read().decode("utf-8", errors="ignore")
             break
         except urllib.error.HTTPError as e:
             detail = e.read().decode("utf-8", errors="ignore")[:200]
-            if e.code == 429 and attempt < QWEN_MAX_RETRIES:
-                delay = _retry_after_seconds(e.headers, QWEN_RETRY_BASE_DELAY * (2 ** attempt), QWEN_RETRY_MAX_DELAY)
-                print(f"  Qwen 触发限流，{delay:.1f}s 后重试 ({attempt + 1}/{QWEN_MAX_RETRIES})", flush=True)
+            if e.code == 429 and attempt < AI_MAX_RETRIES:
+                delay = _retry_after_seconds(e.headers, AI_RETRY_BASE_DELAY * (2 ** attempt), AI_RETRY_MAX_DELAY)
+                print(f"  AI 触发限流，{delay:.1f}s 后重试 ({attempt + 1}/{AI_MAX_RETRIES})", flush=True)
                 time.sleep(delay)
                 continue
             elapsed = int((time.time() - start) * 1000)
-            print(f"  Qwen HTTP异常 model={QWEN_MODEL} purpose={purpose} code={e.code} elapsed_ms={elapsed}: {detail}，fallback 规则引擎", flush=True)
+            print(f"  AI HTTP异常 model={AI_MODEL} purpose={purpose} code={e.code} elapsed_ms={elapsed}: {detail}，fallback 规则引擎", flush=True)
             _log_ai_event({
                 "provider": "qwen",
-                "model": QWEN_MODEL,
+                "model": AI_MODEL,
                 "purpose": purpose,
                 "status": "http_error",
                 "http_code": e.code,
@@ -610,27 +622,27 @@ def call_openai_compatible_chat(
             return None
         except Exception as e:
             elapsed = int((time.time() - start) * 1000)
-            print(f"  Qwen 调用异常 model={QWEN_MODEL} purpose={purpose} elapsed_ms={elapsed}: {e}，fallback 规则引擎", flush=True)
+            print(f"  AI 调用异常 model={AI_MODEL} purpose={purpose} elapsed_ms={elapsed}: {e}，fallback 规则引擎", flush=True)
             _log_ai_event({
                 "provider": "qwen",
-                "model": QWEN_MODEL,
+                "model": AI_MODEL,
                 "purpose": purpose,
                 "status": "exception",
                 "elapsed_ms": elapsed,
                 "prompt_chars": len(prompt),
                 "error": str(e)[:180],
             })
-            fail(f"Qwen 调用异常：{e}")
+            fail(f"AI 调用异常：{e}")
             return None
     try:
         result = json.loads(body)
         choices = result.get("choices") or []
         if not choices:
             elapsed = int((time.time() - start) * 1000)
-            print(f"  AI调用无结果 provider=qwen model={QWEN_MODEL} purpose={purpose} elapsed_ms={elapsed}", flush=True)
+            print(f"  AI调用无结果 provider=qwen model={AI_MODEL} purpose={purpose} elapsed_ms={elapsed}", flush=True)
             _log_ai_event({
                 "provider": "qwen",
-                "model": QWEN_MODEL,
+                "model": AI_MODEL,
                 "purpose": purpose,
                 "status": "empty_choices",
                 "elapsed_ms": elapsed,
@@ -644,10 +656,10 @@ def call_openai_compatible_chat(
             out = out[5:].strip()
         if not out or len(out) < 2 or len(out) > 1200:
             elapsed = int((time.time() - start) * 1000)
-            print(f"  AI调用无效 provider=qwen model={QWEN_MODEL} purpose={purpose} elapsed_ms={elapsed} output_chars={len(out)}", flush=True)
+            print(f"  AI调用无效 provider=qwen model={AI_MODEL} purpose={purpose} elapsed_ms={elapsed} output_chars={len(out)}", flush=True)
             _log_ai_event({
                 "provider": "qwen",
-                "model": QWEN_MODEL,
+                "model": AI_MODEL,
                 "purpose": purpose,
                 "status": "invalid_output",
                 "elapsed_ms": elapsed,
@@ -657,10 +669,10 @@ def call_openai_compatible_chat(
             fail(f"Qwen 返回内容无效：output_chars={len(out)}。")
             return None
         elapsed = int((time.time() - start) * 1000)
-        print(f"  AI调用成功 provider=qwen model={QWEN_MODEL} purpose={purpose} elapsed_ms={elapsed} output_chars={len(out)}", flush=True)
+        print(f"  AI调用成功 provider=qwen model={AI_MODEL} purpose={purpose} elapsed_ms={elapsed} output_chars={len(out)}", flush=True)
         _log_ai_event({
             "provider": "qwen",
-            "model": QWEN_MODEL,
+            "model": AI_MODEL,
             "purpose": purpose,
             "status": "ok",
             "elapsed_ms": elapsed,
@@ -672,10 +684,10 @@ def call_openai_compatible_chat(
         return out
     except Exception as e:
         elapsed = int((time.time() - start) * 1000)
-        print(f"  Qwen 调用异常 model={QWEN_MODEL} purpose={purpose} elapsed_ms={elapsed}: {e}，fallback 规则引擎", flush=True)
+        print(f"  AI 调用异常 model={AI_MODEL} purpose={purpose} elapsed_ms={elapsed}: {e}，fallback 规则引擎", flush=True)
         _log_ai_event({
             "provider": "qwen",
-            "model": QWEN_MODEL,
+            "model": AI_MODEL,
             "purpose": purpose,
             "status": "exception",
             "elapsed_ms": elapsed,

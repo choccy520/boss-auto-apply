@@ -46,8 +46,8 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 
 # 2. 配置
 cp config.yaml.example config.yaml          # 改搜索关键词、目标岗位、黑名单、招呼语
-cp .env.local.example.sh .env.local.sh      # 填入 BOSS_QWEN_API_KEY
-cp .env.local.example.ps1 .env.local.ps1    # 填入个人画像（姓名/手机号/经历/年龄…）
+cp .env.local.example.sh .env.local.sh      # 填入 BOSS_AI_API_KEY
+cp env.local.example.ps1 .env.local.ps1     # 填入个人画像（姓名/手机号/经历/年龄…）
 
 # 3. 自检
 .venv/bin/python main.py --doctor
@@ -68,6 +68,89 @@ copy env.local.example.ps1 .env.local.ps1
 python main.py --doctor
 start.bat
 ```
+
+---
+
+## 换一台新电脑
+
+代码在 git 里，但**光 clone 代码是不够的**——`config.yaml`、`.env.local.*`
+和 `data/` 下的历史状态都被 `.gitignore` 排除（里面是个人画像与投递轨迹，不该进版本库）。
+
+其中 `data/applied.json` 是**已投递岗位的去重集**，丢了会把已经投过的岗位全部重投一遍，
+这正是触发 BOSS 限流封号的原因。所以换机要带的东西分三类：
+
+| 类别 | 内容 | 怎么办 |
+|---|---|---|
+| **代码** | 全部 `.py` / `scripts/` / `tests/` | `git clone` 就有 |
+| **历史状态** | `data/applied.json`、`chat_states.json`、`jobs_log.csv` 等 | 用 `export_state.sh` / `import_state.sh` 打包带走 |
+| **登录态** | Chrome profile（4.4G） | **带不走，必须重新扫码**（见下） |
+
+### 三步
+
+```bash
+# 1. 拿代码
+git clone https://github.com/choccy520/boss-auto-apply.git
+cd boss-auto-apply
+
+# 2. 一键初始化（建 venv、装依赖、生成缺失的配置文件、跑自检）
+./scripts/setup_new_machine.sh
+
+# 3. 扫码登录（弹出 Chrome，手机 BOSS APP 扫码，等约 45 秒）
+.venv/bin/python main.py --login
+```
+
+### 带走历史状态（推荐）
+
+旧机上先打包：
+
+```bash
+./scripts/export_state.sh              # 交互式输入加密口令
+# 产出 boss-state-<日期>.tar.gz.enc + .sha256
+```
+
+新机上恢复：
+
+```bash
+./scripts/import_state.sh boss-state-20261225-1200.tar.gz.enc
+```
+
+恢复的是 `config.yaml`、`.env.local.*` 和 `data/` 下的去重集与轨迹。
+**已存在的配置文件默认不覆盖**（新机上填好的优先），加 `--force` 才覆盖。
+
+> 归档用 `openssl enc -aes-256-cbc -pbkdf2` 加密，口令丢了就解不开。
+> 归档文件本身**不要放进 git**——用 AirDrop / 移动硬盘 / 阿里云 OSS 传。
+
+### 登录态为什么必须重新扫码
+
+`data/chrome_profile_*_managed/` 是 Chrome 的用户数据目录，里面有 BOSS 的会话 Cookie
+与设备指纹，加起来 4.4G，不适合进版本库。而且 BOSS 的登录态绑定了浏览器实例，
+把 cookie 文件搬到另一台机器通常无效——`data/cookies.*.json` 只是兜底通道，
+且默认关闭（`BOSS_COOKIE_FALLBACK=0`），源码里也注明「旧 cookies 回灌可能把刚扫码的新登录态污染回失效态」。
+
+所以换机后**扫码一次**，Chrome 会重新生成 profile 目录，之后就正常了。
+
+### 定时任务
+
+```bash
+./scripts/install_launchd.sh            # 安装并加载（每天 09:00 / 09:30）
+./scripts/install_launchd.sh --status   # 只看状态
+./scripts/install_launchd.sh --uninstall
+```
+
+plist 模板在 `scripts/launchd/`，安装时会按当前项目路径自动替换，
+换机器不用手改绝对路径。
+
+### 常见坑
+
+| 现象 | 原因与处理 |
+|---|---|
+| `pip install` 报语法错误 | Python 太老。代码兼容 3.9+，但建议 3.12 |
+| doctor 报 chrome profile not found | 正常，还没扫码。跑 `main.py --login` |
+| doctor 报 `BOSS login cookie invalid` | 登录态失效，重新扫码 |
+| 飞书收不到通知 | `FEISHU_APP_ID` / `FEISHU_APP_SECRET` 未配（不在 `.env.local.*` 里，需单独设环境变量） |
+| 定时任务装了但没跑 | `launchctl list | grep boss` 看是否 loaded；用 `--status` 检查 |
+| 端口 9333 / 8787 / 8790 被占 | `lsof -ti:9333 \| xargs kill -9` |
+| 中文输出乱码 | 见下方「已知限制」里的 bash 3.2 说明 |
 
 ---
 
@@ -118,7 +201,7 @@ shell 脚本直接 `source .env.local.sh`。
 | `BOSS_CANDIDATE_AGE` / `BIRTH_YEAR` / `HOMETOWN` | 年龄硬过滤与 HR 问答 |
 | `BOSS_CANDIDATE_COMPANIES` | 任职过的公司（个人履历） |
 | `BOSS_CANDIDATE_CURRENT_COMPANY` / `CURRENT_TITLE` / `EDUCATION` / `SCHOOL` / `MAJOR` / `GRAD_YEAR` | 简历其余字段 |
-| `BOSS_QWEN_API_KEY` / `BASE_URL` / `MODEL` | AI 服务 |
+| `BOSS_AI_API_KEY` / `BASE_URL` / `MODEL` | AI 服务 |
 | `FEISHU_HOME_CHANNEL` / `BOSS_FEISHU_CHAN` | 飞书通知频道 |
 | `BOSS_PROFILE_NAME` / `BOSS_COOKIE_FALLBACK` / `BOSS_DAILY_TOTAL_MAX` | 运行时开关 |
 | `BOSS_ALLOW_UPLOAD_RESUME` | 置 1 才允许上传附件 PDF 简历 |
@@ -134,7 +217,7 @@ shell 脚本直接 `source .env.local.sh`。
 ```bash
 BOSS_AI_REPLY=1
 BOSS_AI_PROVIDER=openai_compatible
-BOSS_QWEN_MODEL=glm-4-flash
+BOSS_AI_MODEL=glm-4-flash
 BOSS_RAG_ENABLE=1
 ```
 
@@ -142,14 +225,18 @@ BOSS_RAG_ENABLE=1
 
 ```bash
 export BOSS_AI_PROVIDER=openai_compatible
-export BOSS_QWEN_BASE_URL=https://open.bigmodel.cn/api/paas/v4
-export BOSS_QWEN_MODEL=glm-4-flash
-export BOSS_QWEN_API_KEY=你的key
+export BOSS_AI_BASE_URL=https://open.bigmodel.cn/api/paas/v4
+export BOSS_AI_MODEL=glm-4-flash
+export BOSS_AI_API_KEY=你的key
 ```
+
+> AI 服务接的是**智谱 GLM**（`open.bigmodel.cn`，OpenAI 兼容协议），不是阿里云百炼。
+> 早期变量名里的 "Qwen" 是历史遗留，现在改成 `BOSS_AI_*`；旧名 `BOSS_QWEN_*` 仍然生效，
+> 但同时存在时以 `BOSS_AI_*` 为准。排查 key 问题别跑错平台。
 
 AI 调用日志写入 `data/ai_calls.jsonl`，包含 provider、model、purpose、耗时和回复文本，**不记录 API key**。
 
-千问不可用时，聊天回复、岗位二次判断和意图分类会回落到本机 Codex CLI。可选配置：
+AI 服务不可用时，聊天回复、岗位二次判断和意图分类会回落到本机 Codex CLI。可选配置：
 
 ```bash
 export BOSS_CODEX_BIN=codex
